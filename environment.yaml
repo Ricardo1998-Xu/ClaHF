@@ -1,4 +1,4 @@
-name: BioDefect
+name: ClaHF
 channels:
   - dglteam/label/th23_cu121
   - https://mirrors.tuna.tsinghua.edu.cn/anaconda/pkgs/free

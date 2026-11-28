@@ -1,12 +1,20 @@
-# ClaHF: A Human Feedback-inspired Reinforcement Learning Framework for Improving Classification Tasks
+# What Lies Beyond Class Labels? Unlocking Preference Signals for Reinforcement Learning-Based Classification
 
 ## 🚀 Overview
-**ClaHF**: a human feedback-inspired reinforcement learning framework for text classification that integrates preference modeling and RL optimization into the classification pipeline without requiring additional human annotations. The overall framework of ClaHF is illustrated in Figure. (a) SFT to provide high-quality initialization. (b) Automatic construction of preference data from the original classification dataset. (c) Training the RM with preference data. (d) RL optimization of the policy model using the trained RM.
+**ClaHF** is a human feedback-inspired reinforcement learning framework for text classification. It integrates preference modeling and reinforcement learning (RL) optimization into the conventional classification pipeline, leveraging preference signals automatically derived from existing class labels without requiring additional human preference annotations.
 
-![image](figure/fig2.png?raw=true)
+The overall framework consists of four stages:
+- **Supervised Fine-Tuning**: Fine-tune a pre-trained model on labeled classification data to obtain an initial policy.
+- **Preference Data Construction**: Automatically construct preference data from the original classification dataset.
+- **Reward Model Training**: Train a reward model using the constructed preference data, incorporating both Top-1 and pairwise preference objectives.
+- **RL Optimization**: Further optimize the policy model using the trained reward model through Proximal Policy Optimization (PPO).
+
+The framework is designed to exploit preference information derived from conventional class labels, providing an additional optimization signal beyond standard supervised learning.
+
+![image](./figure/fig2.png)
 
 This repository provides an end-to-end implementation of ClaHF, including:
-- Supervised Fine-Tuning (SFT)
+- Supervised Fine-Tuning
 - Reward Model training with pairwise preferences
 - PPO-based optimization for classification models
 - Adaptive KL control and evaluation on multiple datasets
@@ -41,9 +49,9 @@ ClaHF/
 │   │   ├── 📜 clss_indices.json    # Label mapping file
 │   │   ├── 📜 model.py             # Model definition
 │   │   ├── 📜 RewardModel.py       # Reward model definition
-│   │   ├── 📜 run.py               # Script for fine-tuning the model
+│   │   ├── 📜 run.py               # SFT training
+│   │   ├── 📜 run_RM.py            # Reward model training
 │   │   ├── 📜 run_RL.py            # RL optimization
-│   │   ├── 📜 run_RM.py            # Script for training the RM
 │   │   ├── 📜 test.py              # Script for model evaluation
 │   │   └── ...
 │   ├── 🤖 codebert/                # CodeBERT model implementation
@@ -64,13 +72,13 @@ ClaHF/
 ## 💻 Experiments
 ### 📥 Install
 ```sh
-conda env create -f environment.yml
+conda env create -f environment.yaml
 ```
 
 ### 🚀 Training Pipeline
-
+The training pipeline consists of three main stages: SFT, RM training, and PPO optimization.
 #### Step 1: Supervised Fine-Tuning (SFT)
-Train a base classifier with labeled data.
+First, fine-tune the pre-trained model using the original labeled classification dataset.
 ```sh
 python run.py \
     --num_labels=5 \
@@ -88,14 +96,14 @@ python run.py \
     --eval_batch_size 16 \
     --learning_rate 2e-5 \
     --max_grad_norm 1.0 \
-    --gradient_accumulation_steps 1
-    --adam_epsilon 1e-8
+    --gradient_accumulation_steps 1 \
+    --adam_epsilon 1e-8 \
     --evaluate_during_training \
     --seed 123456
 ```
 
 #### Step 2: Reward Model Training
-Then train the reward model with Top-1 + Pairwise Loss:
+Next, train the reward model using the automatically constructed preference dataset. The reward model incorporates both Top-1 and pairwise preference objectives.
 ```sh
 python run_RM.py \
     --train_data_file=. \
@@ -112,14 +120,16 @@ python run_RM.py \
     --eval_batch_size 16 \
     --learning_rate 1e-5 \
     --max_grad_norm 1.0 \
-    --gradient_accumulation_steps 1
-    --adam_epsilon 1e-8
+    --gradient_accumulation_steps 1 \
+    --adam_epsilon 1e-8 \
     --evaluate_during_training \
     --seed 123456
 ```
 
 #### Step 3: PPO Optimization
-Use the SFT model as policy initialization and optimize with reward feedback.
+Finally, initialize the policy model from the SFT checkpoint and optimize it using the trained reward model.
+
+**Note**: The SFT and reward model checkpoint paths should point to the models generated in Steps 1 and 2, respectively. Please adjust the paths and other task-specific arguments according to your experimental configuration.
 ```sh
 python run_RL.py \
     --num_labels=5 \
@@ -136,19 +146,21 @@ python run_RL.py \
     --do_train \
     --epoch 10 \
     --clip_range 0.2 \
-    --vf_coef 0.25
+    --vf_coef 0.25 \
     --block_size 400 \
     --train_batch_size 16 \
     --eval_batch_size 16 \
     --learning_rate 1e-6 \
     --max_grad_norm 1.0 \
-    --gradient_accumulation_steps 1
-    --adam_epsilon 1e-8
+    --gradient_accumulation_steps 1 \
+    --adam_epsilon 1e-8 \
     --evaluate_during_training \
     --seed 123456
 ```
 
 #### Example: Evaluation
+After training, evaluate the model on the test set:
+
 ```sh
 python test.py \
     --test_data_file=. \
@@ -162,14 +174,17 @@ python test.py \
     --eval_batch_size 8 \
     --seed 123456
 ```
-Metrics include:
-Accuracy, F1, Expected Calibration Error (ECE), MCC
+
+The evaluation metrics include:
+- Accuracy
+- F1-score
+- Expected Calibration Error (ECE)
+- Matthews Correlation Coefficient (MCC)
 
 ---
-### 🧪 Supported Tasks
-ClaHF is task-agnostic and, in principle, supports all text classification tasks.
-Due to the large size of some datasets, they are not directly uploaded to this repository. Please refer to the corresponding HuggingFace datasets and the original papers for detailed information.
-In this work, we implement and evaluate ClaHF on the following tasks:
+### 🧪 Supported Tasks and Datasets
+ClaHF is designed to be adaptable to different text classification tasks. We evaluate its effectiveness across several task types and datasets, including:
+
 |  Task Type   | Dataset Examples  |
 |  ----  | ----  |
 | Sentiment Classification  | GLUE/SST-2, SST-5 |
@@ -179,6 +194,10 @@ In this work, we implement and evaluate ClaHF on the following tasks:
 | Emotion Recognition  | Emotion |
 | Vulnerability Detection  | CodeXGLUE/Devign |
 | Clone Detection  | CodeXGLUE/BigCloneBench |
+
+Due to the large size of some datasets, not all original datasets are included in this repository. For datasets that are not provided, please refer to their official sources or the corresponding Hugging Face dataset repositories.
+
+The repository also provides the constructed preference data used in our experiments.
 
 ## 📜 License
 This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for details.
